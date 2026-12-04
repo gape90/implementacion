@@ -111,6 +111,7 @@ function preparePDF(){
     if(driveEnabled){
       $('driveSend').hidden=false;
       $('manualSend').hidden=true;
+      preverifyDrive();
     }
     $('success').querySelector('p').textContent='Tu PDF está listo. Presioná «Descargar informe PDF» para guardarlo en tu dispositivo.';
 
@@ -156,8 +157,15 @@ function encodeUploadFile(file) {
     reader.readAsDataURL(file);
   });
 }
-let verificationScript;
+let verificationScript, pendingDriveVerification;
 let driveState='idle';
+
+function preverifyDrive(){
+  if(!pendingDriveVerification){
+    pendingDriveVerification=verificationToken().then(token=>({token,time:Date.now()}),()=>null);
+  }
+  return pendingDriveVerification;
+}
 
 function verificationToken() {
   if(!verificationScript){
@@ -188,15 +196,14 @@ function verificationToken() {
     widget=window.turnstile.render('#driveVerification',{
       sitekey:DRIVE_VERIFICATION_SITE_KEY,
       action:'envio_informe',
-      execution:'execute',
+      execution:'render',
       retry:'never',
       callback:token=>finish(null,token),
       'error-callback':fail,
       'timeout-callback':fail,
       'expired-callback':fail
     });
-    timeout=setTimeout(fail,30000);
-    window.turnstile.execute(widget);
+    timeout=setTimeout(fail,45000);
   }));
 }
 
@@ -209,13 +216,24 @@ async function saveCopyToDrive(){
   }
   driveState='sending';
   status.textContent='Guardando una copia del PDF y los adjuntos en Drive…';
+  let ticket=await preverifyDrive();
+  pendingDriveVerification=null;
+  if(!ticket || Date.now()-ticket.time>240000){
+    ticket=await preverifyDrive();
+    pendingDriveVerification=null;
+  }
+  if(!ticket){
+    driveState='idle';
+    status.textContent='Cloudflare no pudo verificar este navegador. El PDF se puede descargar. Volvé a intentarlo desde Chrome para guardar la copia.';
+    return;
+  }
+  status.textContent='Enviando el PDF y los adjuntos a Drive…';
   try{
-    const token=await verificationToken();
     const result=await fetch(DRIVE_UPLOAD_URL,{
       method:'POST',
       credentials:'omit',
       redirect:'error',
-      headers:{'Content-Type':'application/json','X-Drive-Verification':token},
+      headers:{'Content-Type':'application/json','X-Drive-Verification':ticket.token},
       body:JSON.stringify({id:saved.id,name:saved.name,pdf:await encodeUploadFile(pdf),
         attachments:await Promise.all(attachments.map(encodeUploadFile))})
     });
@@ -231,7 +249,9 @@ async function saveCopyToDrive(){
       invalid:'No se pudo guardar en Drive. Revisá los nombres, formatos y tamaños de los archivos.',
       too_large:'El envío a Drive supera el tamaño permitido.',
       rate:'El envío a Drive está temporalmente limitado. Volvé a descargar el PDF en un minuto para reintentar.',
-      configuration:'El envío a Drive todavía no está disponible.'
+      configuration:'El envío a Drive todavía no está disponible.',
+      verification:'El servicio rechazó la verificación. Volvé a descargar el PDF para reintentar.',
+      retry:'Google Drive no confirmó el guardado. Volvé a descargar el PDF para reintentar.'
     };
     status.textContent=messages[outcome.code]||'No se pudo confirmar la copia en Drive. Volvé a descargar el PDF para reintentar.';
   }catch(error){
