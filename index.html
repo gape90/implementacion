@@ -83,9 +83,15 @@ let nextResource=0;
 function addResource(){const i=nextResource++;const row=document.createElement('div');row.className='sub';row.style.marginBottom='12px';row.dataset.resource=String(i);row.innerHTML=`<div class="grid">${field('resource'+i,'Descripción del recurso')}${field('link'+i,'Enlace del recurso','url','placeholder="https://..."')}</div>`;if(i>0){const remove=document.createElement('button');remove.type='button';remove.className='button secondary';remove.textContent='Quitar recurso';remove.onclick=()=>row.remove();row.append(remove)}$('resourceRows').append(row);return i}
 addResource();$('addResource').onclick=()=>{const i=addResource();$('resource'+i).focus()};
 
-let attachments=[];const allowed=/\.(jpe?g|png|webp|pdf|docx?|xlsx?|pptx?)$/i;
+let attachments=[];
+if(driveEnabled&&new URLSearchParams(location.search).get('adjunto-ficticio')==='1'){
+  const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0i8AAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+  attachments.push(new File([png],'Evidencia_ficticia_Gestion_2026.png',{type:'image/png'}));
+}
+const allowed=/\.(jpe?g|png|webp|pdf|docx?|xlsx?|pptx?)$/i;
 function renderAttachments(){const list=$('attachmentList');list.replaceChildren();attachments.forEach((f,i)=>{const row=document.createElement('div');row.className='actions';row.style.alignItems='center';const label=document.createElement('span');label.textContent=f.name+' ('+(f.size/1048576).toFixed(2)+' MB)';label.style.overflowWrap='anywhere';const remove=document.createElement('button');remove.type='button';remove.className='button secondary';remove.textContent='Quitar';remove.onclick=()=>{attachments.splice(i,1);renderAttachments();$('attachmentError').textContent=''};row.append(label,remove);list.append(row)})}
 $('attachments').addEventListener('change',e=>{let errors=[];for(const f of e.target.files){if(!allowed.test(f.name)){errors.push(f.name+': formato no admitido.');continue}if(attachments.some(a=>a.name===f.name&&a.size===f.size&&a.lastModified===f.lastModified))continue;if(f.size>10*1048576||attachments.length>=5||attachments.reduce((n,a)=>n+a.size,0)+f.size>25*1048576){errors.push(f.name+': supera los límites de carga.');continue}attachments.push(f)}e.target.value='';$('attachmentError').textContent=errors.join(' ');renderAttachments()});
+if(attachments.length)renderAttachments();
 let count=3;function metricRow(i){return `<tr id="metricRow${i}" role="row" ${i>=count?'hidden':''}><td role="cell"><span class="mobile-field-label" aria-hidden="true">Dato ${i+1}</span><input aria-label="Dato ${i+1}" id="metric${i}" maxlength="160"></td><td role="cell"><span class="mobile-field-label" aria-hidden="true">Unidad</span><select aria-label="Unidad ${i+1}" id="unit${i}"><option value="">Unidad</option>${units.map(x=>`<option>${x}</option>`).join('')}</select><input id="customUnit${i}" aria-label="Otra unidad ${i+1}" placeholder="Especificar" hidden></td>${[2025,2026].map(y=>`<td role="cell"><span class="mobile-field-label" aria-hidden="true">${y}</span><input aria-label="Dato ${i+1}, ${y}" id="value${i}_${y}" type="number" inputmode="decimal" step="any"></td>`).join('')}<td role="cell"><span class="mobile-field-label" aria-hidden="true">Aclaración / fuente</span><input aria-label="Aclaración ${i+1}" id="note${i}"></td></tr>`}
 $('specificRows').innerHTML=Array.from({length:15},(_,i)=>metricRow(i)).join('');function metricVisibility(){for(let i=0;i<15;i++)$('metricRow'+i).hidden=i>=count;$('metricCount').textContent=`${count} de 15 espacios disponibles`;$('addMetric').disabled=count>=15}metricVisibility();$('addMetric').onclick=()=>{count++;metricVisibility();$('metric'+(count-1)).focus()};
 const val=id=>$(id).value.trim(), checked=id=>$(id).checked, future=()=>states.slice(2).includes(val('state'));
@@ -153,7 +159,7 @@ function encodeUploadFile(file) {
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve({name:file.name,size:file.size,data:String(reader.result).split(',')[1]});
-    reader.onerror=()=>reject(new Error('No se pudo leer uno de los archivos.'));
+    reader.onerror=()=>reject(new Error('No se pudo leer «'+file.name+'».'));
     reader.readAsDataURL(file);
   });
 }
@@ -227,20 +233,27 @@ async function saveCopyToDrive(){
     status.textContent='Cloudflare no pudo verificar este navegador. El PDF se puede descargar. Volvé a intentarlo desde Chrome para guardar la copia.';
     return;
   }
-  status.textContent='Enviando el PDF y los adjuntos a Drive…';
+  status.textContent='Enviando la copia a Drive…';
+  let files;
+  try{
+    files=await Promise.all([pdf,...attachments].map(encodeUploadFile));
+  }catch(error){
+    driveState='idle';
+    status.textContent=error.message+' La descarga del PDF sigue disponible.';
+    return;
+  }
   try{
     const result=await fetch(DRIVE_UPLOAD_URL,{
       method:'POST',
       credentials:'omit',
       redirect:'error',
       headers:{'Content-Type':'application/json','X-Drive-Verification':ticket.token},
-      body:JSON.stringify({id:saved.id,name:saved.name,pdf:await encodeUploadFile(pdf),
-        attachments:await Promise.all(attachments.map(encodeUploadFile))})
+      body:JSON.stringify({id:saved.id,name:saved.name,pdf:files[0],attachments:files.slice(1)})
     });
     const outcome=await result.json();
     if(result.ok&&outcome.ok===true){
       driveState='saved';
-      status.textContent='El PDF y los adjuntos se guardaron en Drive.';
+      status.textContent=attachments.length?'El PDF y los adjuntos se guardaron en Drive.':'El PDF se guardó en Drive.';
       return;
     }
     driveState='idle';
