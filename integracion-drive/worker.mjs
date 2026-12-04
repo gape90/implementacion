@@ -16,26 +16,31 @@ export default {
       return new Response(null, {status: 204, headers: {
         ...cors,
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+        'Access-Control-Allow-Headers': 'X-Drive-Verification, Content-Type'
       }});
     }
     if (request.method !== 'POST') return reply(405, {ok:false, code:'invalid'});
-    if (!env.UPLOAD_CODE || !env.DRIVE_RELAY_SECRET || !env.DRIVE_SCRIPT_URL || !env.UPLOAD_RATE) {
+    if (!env.TURNSTILE_SECRET || !env.DRIVE_RELAY_SECRET || !env.DRIVE_SCRIPT_URL || !env.UPLOAD_RATE) {
       return reply(503, {ok:false, code:'configuration'});
     }
     const userKey = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (!(await env.UPLOAD_RATE.limit({key:userKey})).success) {
       return reply(429, {ok:false, code:'rate'});
     }
-    const code = request.headers.get('Authorization');
-    if (!code || code.length > 263 || !(await matches(code, 'Bearer ' + env.UPLOAD_CODE))) {
-      return reply(401, {ok:false, code:'auth'});
-    }
+    const token = request.headers.get('X-Drive-Verification');
+    if (!token || token.length > 2048) return reply(403, {ok:false, code:'verification'});
     const length = Number(request.headers.get('Content-Length'));
     if (!request.body || !Number.isInteger(length) || length < 1 || length > MAX_BODY) {
       return reply(413, {ok:false, code:'too_large'});
     }
     try {
+      const verification = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method:'POST',
+        body:new URLSearchParams({secret:env.TURNSTILE_SECRET, response:token})
+      });
+      const challenge = await verification.json();
+      if (!challenge.success || challenge.hostname !== 'gape90.github.io' ||
+          challenge.action !== 'envio_informe') return reply(403, {ok:false, code:'verification'});
       const endpoint = new URL(env.DRIVE_SCRIPT_URL);
       if (endpoint.origin !== 'https://script.google.com' ||
           !/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint.pathname) ||
@@ -63,13 +68,6 @@ export default {
     return reply(502, {ok:false, code:'retry'});
   }
 };
-
-async function matches(a, b) {
-  const encoder = new TextEncoder();
-  const [first, second] = await Promise.all([a, b].map(value =>
-    crypto.subtle.digest('SHA-256', encoder.encode(value))));
-  return crypto.subtle.timingSafeEqual(first, second);
-}
 
 function prependSecret(body, secret, length) {
   const prefix = new TextEncoder().encode(secret + '\n');
