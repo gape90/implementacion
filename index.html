@@ -164,8 +164,14 @@ function verificationToken() {
     verificationScript=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.onload=()=>window.turnstile.ready(resolve);
-      script.onerror=()=>reject(new Error('No se pudo iniciar la verificación.'));
+      const timeout=setTimeout(()=>fail(),15000);
+      const fail=()=>{clearTimeout(timeout);script.remove();reject(new Error('No se pudo iniciar la verificación.'));};
+      script.onload=()=>{
+        if(!window.turnstile?.render){fail();return;}
+        clearTimeout(timeout);
+        resolve();
+      };
+      script.onerror=fail;
       document.head.append(script);
     }).catch(error=>{verificationScript=null;throw error;});
   }
