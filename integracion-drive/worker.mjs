@@ -55,7 +55,7 @@ export default {
       if ([302, 303].includes(response.status)) {
         const next = new URL(response.headers.get('Location'));
         if (next.origin !== 'https://script.googleusercontent.com') throw new Error();
-        result = await fetch(next, {redirect:'error'});
+        result = await fetch(next, {redirect:'manual'});
       }
       if (!result.ok) throw new Error();
       const outcome = await result.json();
