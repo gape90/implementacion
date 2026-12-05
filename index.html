@@ -126,23 +126,65 @@ function rows(){let out=[];if(!future())for(let [key,labels] of Object.entries(g
 const fmt=n=>n==null||n===''?'':Number.isFinite(Number(n))?Number(n).toLocaleString('es-AR',{maximumFractionDigits:8}):'';function display(r){return (r.unit==='Pesos'?'$ ':'')+fmt(r.y2026)+(r.unit==='Porcentaje'?' %':r.unit==='Horas'?' h':r.unit&& !['Cantidad','Pesos'].includes(r.unit)?' '+r.unit:'')+' — '+r.label}
 $('form').addEventListener('input',e=>{if(!e.target.id.startsWith('highlight'))dynamic()});$('form').addEventListener('change',dynamic);dynamic();
 function collect(){return {schemaVersion:2,year:2026,id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),createdAt:new Date().toISOString(),name:val('name'),references:val('refs'),submittedBy:val('person'),email:val('email'),'Estado del programa, proyecto o acción':val('state'),norm:val('norm'),parent:checked('hasParent')?val('parent'):'',description:val('description'),diagnosis:val('diagnosis'),objective:val('objective'),audience:val('audience'),period:val('period'),reachNote:future()?'':val('reachNote'),estimate:future()?val('estimate'):'',actions:val('actions'),partners:val('partners'),plannedActions:future()?val('plannedActions'):'',metrics:rows(),results:future()?'':val('results'),design:future()?val('design'):'',difficulties:val('difficulties'),projection:val('projection'),attachments:attachments.map(f=>({name:f.name,size:f.size,type:f.type,stored:false})),observations:val('observations')}}
-function makePDF(d,filename){let pages=[],cmd=[],y=0;const W=595,H=842,M=42;const latin=s=>String(s).replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/[^\x20-\x7e\xa0-\xff\n]/g,'?');const pdfstr=s=>latin(s).replace(/([\\()])/g,'\\$1');const text=(x,yy,s,size=11,bold=false,gray=0.12)=>cmd.push(`BT /${bold?'F2':'F1'} ${size} Tf ${gray} g 1 0 0 1 ${x} ${yy} Tm (${pdfstr(s)}) Tj ET`);const rect=(x,yy,w,h,gray)=>cmd.push(`${gray} g ${x} ${yy} ${w} ${h} re f`);function close(){
-  rect(M,38,W-2*M,0.7,0.42);
-  text(M,23,'Subsecretaría de Educación Secundaria · Santa Fe',8,false,0.28);
+function makePDF(d,filename){let pages=[],cmd=[],y=0;const W=595,H=842,M=42;const latin=s=>String(s).replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/[^\x20-\x7e\xa0-\xff\n]/g,'?');const pdfstr=s=>latin(s).replace(/([\\()])/g,'\\$1');const palette={
+  ink:'0.09 0.16 0.26',
+  muted:'0.27 0.33 0.40',
+  teal:'0.06 0.35 0.35',
+  header:'0.94 0.96 0.98',
+  section:'0.93 0.97 0.96',
+  rule:'0.43 0.51 0.56',
+  white:'1 1 1'
+};
+const text=(x,yy,s,size=11,bold=false,color=palette.ink)=>
+  cmd.push(`BT /${bold?'F2':'F1'} ${size} Tf ${color} rg 1 0 0 1 ${x} ${yy} Tm (${pdfstr(s)}) Tj ET`);
+const rect=(x,yy,w,h,color)=>cmd.push(`${color} rg ${x} ${yy} ${w} ${h} re f`);
+function close(){
+  rect(M,38,W-2*M,0.7,palette.rule);
+  text(M,23,'Subsecretaría de Educación Secundaria · Santa Fe',8,false,palette.muted);
   const pageLabel='Página '+(pages.length+1);
-  text(W-M-8-pageLabel.length*4,23,pageLabel,8,true,0.24);
+  text(W-M-pageLabel.length*4,23,pageLabel,8,true,palette.ink);
   pages.push(cmd.join('\n'));
   cmd=[];
 }
 function page(){
   if(cmd.length)close();
-  rect(M,H-93,W-2*M,1,0.24);
-  text(M,H-37,'SUBSECRETARÍA DE EDUCACIÓN SECUNDARIA · SANTA FE',9,true,0.25);
-  text(M,H-61,'Informe Anual de Gestión 2026',22,true);
-  text(M,H-78,'Relevamiento de programas, proyectos y acciones',10,false,0.28);
-  y=H-120;
+  const first=pages.length===0;
+  const bottom=H-(first?101:74);
+  rect(M,bottom,W-2*M,first?75:48,palette.header);
+  rect(M,bottom,4,first?75:48,palette.teal);
+  rect(M,bottom,W-2*M,0.8,palette.rule);
+  text(M+15,H-43,'SUBSECRETARÍA DE EDUCACIÓN SECUNDARIA · SANTA FE',9,true,palette.teal);
+  text(M+15,H-(first?68:61),'Informe Anual de Gestión 2026',first?24:14,true);
+  if(first)text(M+15,H-86,'Relevamiento de programas, proyectos y acciones',10,false,palette.muted);
+  y=bottom-24;
 }
-function ensure(h){if(y-h<50)page()}const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');function wrap(s,size=11,bold=false,width=W-2*M-10){ctx.font=`${bold?'bold ':''}${size}px Arial`;let lines=[];for(const para of latin(s).split('\n')){let l='';for(let word of para.split(/\s+/)){while(ctx.measureText(word).width>width){let n=1;while(n<word.length&&ctx.measureText(word.slice(0,n+1)).width<=width)n++;if(l){lines.push(l);l=''}lines.push(word.slice(0,n));word=word.slice(n)}if(l&&ctx.measureText(l+' '+word).width>width){lines.push(l);l=word}else l+=(l?' ':'')+word}lines.push(l)}return lines}function heading(s){ensure(64);rect(M,y-8,W-2*M,24,0.94);rect(M,y-8,2,24,0.26);rect(M,y-8,W-2*M,0.7,0.40);text(M+10,y,s,12,true);y-=29}function block(label,value){if(value===null||value===undefined||value==='')return;ensure(34);text(M,y,label,10,true);y-=15;for(let l of wrap(value)){ensure(15);text(M,y,l);y-=14}y-=8}function section(title,items){let present=items.filter(x=>x[1]!==''&&x[1]!==null&&x[1]!==undefined);if(!present.length)return;heading(title);for(let x of present)block(...x);y-=14}page();for(let l of wrap(d.name,19,true)){ensure(25);text(M,y,l,19,true);y-=24}y-=8;section('01 · Identificación del programa',[['Referente/s responsable/s',d.references],['Persona que realiza la carga',d.submittedBy],['Correo electrónico',d.email],['Estado del programa, proyecto o acción',d['Estado del programa, proyecto o acción']],['Normativa',d.norm],['Programa general',d.parent]]);section('02 · Descripción y objetivos',[['Descripción general',d.description],['Diagnóstico',d.diagnosis],['Objetivo general',d.objective],['Destinatarios',d.audience],['Período de implementación',d.period]]);function metricItems(kind){return d.metrics.filter(r=>r.kind===kind).map(r=>[r.label,[fmt(r.y2025)!==''?'2025: '+fmt(r.y2025):'',fmt(r.y2026)!==''?'2026: '+fmt(r.y2026):'',r.unit!=='Cantidad'?r.unit:'',r.note].filter(Boolean).join('  |  ')])}section('03 · Alcance poblacional e institucional',[...metricItems('alcance'),...d.metrics.filter(r=>r.kind==='alcance_estimado').map(r=>[r.label,'Estimación: '+fmt(r.estimated)+(r.estimatedPeriod?' | Período previsto: '+r.estimatedPeriod:'')]),['Observaciones y fuentes',d.reachNote],['Observaciones y fuentes del alcance estimado (no efectivo)',d.estimate]]);section('04 · Principales acciones desarrolladas',[['Principal/es acción/es desarrollada/s',d.actions],['Articulaciones',d.partners],['Acciones previstas',d.plannedActions]]);section('05 · Datos cuantitativos específicos',metricItems('especifico'));section('06 · Resultados y proyección',[['Logros',d.results],['Avances de diseño',d.design],['Dificultades',d.difficulties],['Proyección 2027 (si corresponde)',d.projection]]);section('07 · Materiales y evidencias',[...d.attachments.map(f=>[driveEnabled?'Archivo de evidencia':'Archivo de evidencia para enviar por separado',f.name])]);section('08 · Observaciones adicionales',[['Observaciones',d.observations]]);close();let objs=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];let kids=[];for(let p of pages){let pid=objs.length+1,cid=pid+1;kids.push(pid+' 0 R');objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`,`<< /Length ${p.length} >>\nstream\n${p}\nendstream`)}objs[1]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;const infoId=objs.push(`<< /Title (${pdfstr(filename.slice(0,-4))}) >>`);let out='%PDF-1.4\n',offset=[0];for(let i=0;i<objs.length;i++){offset.push(out.length);out+=`${i+1} 0 obj\n${objs[i]}\nendobj\n`}let start=out.length;out+=`xref\n0 ${offset.length}\n0000000000 65535 f \n`+offset.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${offset.length} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${start}\n%%EOF`;return new File([Uint8Array.from(out,c=>c.charCodeAt(0))],filename,{type:'application/pdf'})}
+function ensure(h){if(y-h<50)page()}const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');function wrap(s,size=11,bold=false,width=W-2*M-10){ctx.font=`${bold?'bold ':''}${size}px Arial`;let lines=[];for(const para of latin(s).split('\n')){let l='';for(let word of para.split(/\s+/)){while(ctx.measureText(word).width>width){let n=1;while(n<word.length&&ctx.measureText(word.slice(0,n+1)).width<=width)n++;if(l){lines.push(l);l=''}lines.push(word.slice(0,n));word=word.slice(n)}if(l&&ctx.measureText(l+' '+word).width>width){lines.push(l);l=word}else l+=(l?' ':'')+word}lines.push(l)}return lines}function heading(title, firstLabel){
+  ensure(54+wrap(firstLabel,10,true).length*13);
+  const [number,label]=title.split(' · ');
+  rect(M,y-9,W-2*M,25,palette.section);
+  rect(M,y-9,27,25,palette.teal);
+  rect(M+27,y-9,W-2*M-27,0.7,palette.rule);
+  text(M+7,y,number,11,true,palette.white);
+  text(M+37,y,label,12,true,palette.ink);
+  y-=30;
+}
+function block(label,value){
+  if(value===null||value===undefined||value==='')return;
+  const labelLines=wrap(label,10,true);
+  ensure(24+labelLines.length*13);
+  for(const line of labelLines){
+    text(M,y,line,10,true);
+    y-=13;
+  }
+  y-=2;
+  for(const line of wrap(value)){
+    ensure(15);
+    text(M,y,line);
+    y-=14;
+  }
+  y-=8;
+}
+function section(title,items){let present=items.filter(x=>x[1]!==''&&x[1]!==null&&x[1]!==undefined);if(!present.length)return;heading(title,present[0][0]);for(let x of present)block(...x);y-=14}page();for(let l of wrap(d.name,19,true)){ensure(25);text(M,y,l,19,true);y-=24}y-=11;section('01 · Identificación del programa',[['Referente/s responsable/s',d.references],['Persona que realiza la carga',d.submittedBy],['Correo electrónico',d.email],['Estado del programa, proyecto o acción',d['Estado del programa, proyecto o acción']],['Normativa',d.norm],['Programa general',d.parent]]);section('02 · Descripción y objetivos',[['Descripción general',d.description],['Diagnóstico',d.diagnosis],['Objetivo general',d.objective],['Destinatarios',d.audience],['Período de implementación',d.period]]);function metricItems(kind){return d.metrics.filter(r=>r.kind===kind).map(r=>[r.label,[fmt(r.y2025)!==''?'2025: '+fmt(r.y2025):'',fmt(r.y2026)!==''?'2026: '+fmt(r.y2026):'',r.unit!=='Cantidad'?r.unit:'',r.note].filter(Boolean).join('  |  ')])}section('03 · Alcance poblacional e institucional',[...metricItems('alcance'),...d.metrics.filter(r=>r.kind==='alcance_estimado').map(r=>[r.label,'Estimación: '+fmt(r.estimated)+(r.estimatedPeriod?' | Período previsto: '+r.estimatedPeriod:'')]),['Observaciones y fuentes',d.reachNote],['Observaciones y fuentes del alcance estimado (no efectivo)',d.estimate]]);section('04 · Principales acciones desarrolladas',[['Principal/es acción/es desarrollada/s',d.actions],['Articulaciones',d.partners],['Acciones previstas',d.plannedActions]]);section('05 · Datos cuantitativos específicos',metricItems('especifico'));section('06 · Resultados y proyección',[['Logros',d.results],['Avances de diseño',d.design],['Dificultades',d.difficulties],['Proyección 2027 (si corresponde)',d.projection]]);section('07 · Materiales y evidencias',[...d.attachments.map(f=>[driveEnabled?'Archivo de evidencia':'Archivo de evidencia para enviar por separado',f.name])]);section('08 · Observaciones adicionales',[['Observaciones',d.observations]]);close();let objs=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];let kids=[];for(let p of pages){let pid=objs.length+1,cid=pid+1;kids.push(pid+' 0 R');objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`,`<< /Length ${p.length} >>\nstream\n${p}\nendstream`)}objs[1]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;const infoId=objs.push(`<< /Title (${pdfstr(filename.slice(0,-4))}) >>`);let out='%PDF-1.4\n',offset=[0];for(let i=0;i<objs.length;i++){offset.push(out.length);out+=`${i+1} 0 obj\n${objs[i]}\nendobj\n`}let start=out.length;out+=`xref\n0 ${offset.length}\n0000000000 65535 f \n`+offset.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${offset.length} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${start}\n%%EOF`;return new File([Uint8Array.from(out,c=>c.charCodeAt(0))],filename,{type:'application/pdf'})}
 let saved=null,pdf=null;
 function pdfFilename(project){
   const slug=project.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu,'_').replace(/^_+|_+$/g,'');
