@@ -9,8 +9,9 @@ function prepararPilotoPresentacion() {
   DriveApp.getFileById(book.getId()).moveTo(folder);
   const template=SlidesApp.create('Plantilla · Gestión Secundaria 2026');
   DriveApp.getFileById(template.getId()).moveTo(folder);
-  template.getSlides()[0].remove();
-  buildProjectModel_(template.appendSlide(SlidesApp.PredefinedLayout.BLANK),0);
+  const firstModel=template.getSlides()[0];
+  firstModel.getPageElements().forEach(element=>element.remove());
+  buildProjectModel_(firstModel,0);
   buildProjectModel_(template.appendSlide(SlidesApp.PredefinedLayout.BLANK),1);
   buildProjectModel_(template.appendSlide(SlidesApp.PredefinedLayout.BLANK),2);
   template.saveAndClose();
