@@ -365,7 +365,15 @@ async function saveCopyToDrive(){
       credentials:'omit',
       redirect:'error',
       headers:{'Content-Type':'application/json','X-Drive-Verification':ticket.token},
-      body:JSON.stringify({id:saved.id,name:saved.name,pdf:files[0],attachments:files.slice(1)})
+      body:JSON.stringify({
+        id:saved.id,name:saved.name,pdf:files[0],attachments:files.slice(1),
+        summary:{
+          status:saved['Estado del programa, proyecto o acción'],
+          objective:saved.objective,description:saved.description,
+          actions:saved.actions,results:saved.results,plannedActions:saved.plannedActions,
+          design:saved.design,projection:saved.projection,metrics:saved.metrics
+        }
+      })
     });
     const outcome=await result.json();
     if(result.ok&&outcome.ok===true){
