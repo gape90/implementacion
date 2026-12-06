@@ -255,24 +255,29 @@ function projectSlides_(data) {
     {label:'Problemática',value:slideText_(data.diagnosis,240)},
     {label:'Objetivo',value:slideText_(data.objective,240)}
   ].filter(b=>b.value);
+  const indicatorGroups = [];
   for(const group of groups){
     const applicable=metrics.filter(m=>group.kinds.includes(m.kind)&&(future?Number.isFinite(m.estimated):Number.isFinite(m.y2026)||Number.isFinite(m.y2025)));
     const totals=applicable.filter(m=>!/^Escuelas · Regional|^Escuelas de gestión|^Escuelas secundarias|^Escuelas técnico|^Escuelas primarias|^Otras escuelas/.test(m.label));
     const selected=(totals.length?totals:applicable).slice().sort((a,b)=>Number(Number.isFinite(b.y2025)&&Number.isFinite(b.y2026))-Number(Number.isFinite(a.y2025)&&Number.isFinite(a.y2026))).slice(0,3);
     const value=slideText_(group.description,340);
     if(value) blocks.push({label:group.title,value});
-    for(const metric of selected) blocks.push({label:slideText_(metric.label,100),metric,future});
+    indicatorGroups.push(selected.map(metric=>({label:slideText_(metric.label,100),metric,future})));
   }
+  blocks.push(...indicatorGroups.flatMap(group=>group.slice(0,1)),...indicatorGroups.flatMap(group=>group.slice(1)));
   const pages=[{visual:true,project,status:data.status,blocks:[]}];
   let used=0;
   for(const block of blocks){
-    block.height=block.metric ? (comparableYears_(block) ? 80 : 62) : Math.max(45,Math.ceil(block.value.length/74)*16+24);
-    if(used+block.height>254){
+    const baseHeight=block.metric ? (comparableYears_(block) ? 77 : 62) : Math.max(43,Math.ceil(block.value.length/74)*16+24);
+    if(used+baseHeight>254){
       if(pages.length===4)break;
       pages.push({visual:true,project,status:data.status,blocks:[]});
       used=0;
     }
-    pages[pages.length-1].blocks.push(block);
+    const page = pages[pages.length-1];
+    block.featured = Boolean(block.metric && !page.blocks.some(row=>row.metric) && used+108<=254);
+    block.height = block.featured ? 108 : baseHeight;
+    page.blocks.push(block);
     used+=block.height;
   }
   return pages;
@@ -298,7 +303,8 @@ function drawManagementSlide_(slide,piece,w,h) {
   txt(slideText_(piece.status,100),30,94,660,20,11,false,muted);
   let y=117;
   for(const row of piece.blocks){
-    shape(30,y,660,row.height-5,'#FBF6F9');
+    shape(30,y,660,row.height-5,row.featured?'#F4E8F2':'#FBF6F9');
+    if(row.featured)shape(30,y,4,row.height-5,accent);
     txt(row.label,39,y+1,642,21,12,true,accent);
     if(row.metric){
       const m=row.metric;
@@ -310,23 +316,33 @@ function drawManagementSlide_(slide,piece,w,h) {
         const lo=Math.min(0,...values);
         const hi=Math.max(m.unit==='Porcentaje'&&lo===0?100:0,...values);
         const scale=hi===lo?1:hi-lo;
-        const chartLeft=111, chartWidth=385;
+        if (row.featured) {
+          txt(slideText_(format(m.y2026),32),40,y+26,208,46,31,true,accent);
+          txt('Dato informado en 2026',40,y+72,208,20,11,false,muted);
+        }
+        const chartLeft=row.featured?300:111, chartWidth=row.featured?215:385;
         const zero=chartLeft-chartWidth*lo/scale;
         values.forEach((value,i)=>{
-          const yy=y+24+i*22;
+          const yy=y+(row.featured?34:23)+i*(row.featured?28:22);
           const end=zero+chartWidth*value/scale;
-          txt(2025+i,40,yy,60,19,11,true,muted);
+          txt(2025+i,row.featured?251:40,yy,55,19,11,true,muted);
           shape(chartLeft,yy+5,chartWidth,9,'#ECE0E9');
           if(hi>lo && value!==0)shape(Math.min(end,zero),yy+5,Math.abs(end-zero),9,i?accent:'#796086');
           if(lo<0)shape(zero-.5,yy+3,1,13,ink);
-          txt(format(value),508,yy,165,19,11,true,ink);
+          txt(slideText_(format(value),47),row.featured?527:508,yy,row.featured?151:165,19,11,true,ink);
         });
       }else{
         const value=row.future?m.estimated:m.y2026??m.y2025;
         const period=row.future?['Estimación',m.estimatedPeriod].filter(Boolean).join(' · '):
           (m.y2026!=null?'2026':'2025');
-        txt(slideText_(format(value),52),39,y+21,301,31,19,true,accent);
-        txt(slideText_(period,85),343,y+24,327,24,12,false,muted);
+        const percentage = m.unit==='Porcentaje' && value>=0 && value<=100;
+        const mainWidth=row.featured&&percentage?190:310;
+        txt(slideText_(format(value),row.featured?39:52),39,y+21,mainWidth,row.featured?51:31,row.featured?32:19,true,accent);
+        txt(slideText_(period,85),row.featured?42:343,y+(row.featured?75:24),row.featured?640:327,22,12,false,muted);
+        if(row.featured&&percentage){
+          shape(245,y+48,385,15,'#ECE0E9');
+          if(value>0)shape(245,y+48,385*value/100,15,accent);
+        }
       }
     }else{
       txt(row.value,39,y+19,636,row.height-23,13);
