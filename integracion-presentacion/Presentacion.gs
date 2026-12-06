@@ -117,7 +117,7 @@ function slideText_(value, max) {
   const text = String(value || '').replace(/\s+/g,' ').replace(/[{}]/g,'').trim();
   if (text.length <= max) return text;
   const prefix = text.slice(0,max-1);
-  return prefix.replace(/\s+\S*$/,'')+'…';
+  return (prefix.replace(/\s+\S*$/,'') || prefix)+'…';
 }
 
 function projectSlides_(data) {
@@ -128,21 +128,33 @@ function projectSlides_(data) {
     {title:future?'Medidas previstas':'Medidas implementadas',kinds:future?[]:['implementacion','especifico'],description:future?data.plannedActions||data.design:data.actions},
     {title:future?'Avances y proyección':'Resultados',kinds:future?[]:['resultado'],description:future?data.projection:data.results||data.goals}
   ];
-  const project = slideText_(data.name,105);
-  const pieces=[{visual:true,title:'Presentación del programa',project,status:data.status,description:'',blocks:[
-    {label:'Descripción',value:slideText_(data.description,330)},
-    {label:'Problemática',value:slideText_(data.diagnosis,330)},
-    {label:'Objetivo',value:slideText_(data.objective,330)}
-  ].filter(b=>b.value)}];
-  // For each dimension, use at most three informative metrics. Do not mix units on a common scale.
+  const project = slideText_(data.name,140);
+  const blocks=[
+    {label:'Descripción',value:slideText_(data.description,220)},
+    {label:'Problemática',value:slideText_(data.diagnosis,240)},
+    {label:'Objetivo',value:slideText_(data.objective,240)}
+  ].filter(b=>b.value);
   for(const group of groups){
     const applicable=metrics.filter(m=>group.kinds.includes(m.kind)&&(future?Number.isFinite(m.estimated):Number.isFinite(m.y2026)||Number.isFinite(m.y2025)));
-    const ordered=applicable.filter(m=>!/^Escuelas · Regional|^Escuelas de gestión|^Escuelas secundarias|^Escuelas técnico|^Escuelas primarias|^Otras escuelas/.test(m.label));
-    const selected=(ordered.length?ordered:applicable).slice().sort((a,b)=>Number(Number.isFinite(b.y2025)&&Number.isFinite(b.y2026))-Number(Number.isFinite(a.y2025)&&Number.isFinite(a.y2026))).slice(0,3);
-    if(!group.description&&!selected.length)continue;
-    pieces.push({visual:true,title:group.title,project,status:data.status,description:slideText_(group.description,380),metrics:selected,future});
+    const totals=applicable.filter(m=>!/^Escuelas · Regional|^Escuelas de gestión|^Escuelas secundarias|^Escuelas técnico|^Escuelas primarias|^Otras escuelas/.test(m.label));
+    const selected=(totals.length?totals:applicable).slice().sort((a,b)=>Number(Number.isFinite(b.y2025)&&Number.isFinite(b.y2026))-Number(Number.isFinite(a.y2025)&&Number.isFinite(a.y2026))).slice(0,3);
+    const value=slideText_(group.description,340);
+    if(value) blocks.push({label:group.title,value});
+    for(const metric of selected) blocks.push({label:slideText_(metric.label,100),metric,future});
   }
-  return pieces;
+  const pages=[{visual:true,project,status:data.status,blocks:[]}];
+  let used=0;
+  for(const block of blocks){
+    block.height=block.metric?58:Math.max(45,Math.ceil(block.value.length/74)*16+24);
+    if(used+block.height>254){
+      if(pages.length===4)break;
+      pages.push({visual:true,project,status:data.status,blocks:[]});
+      used=0;
+    }
+    pages[pages.length-1].blocks.push(block);
+    used+=block.height;
+  }
+  return pages;
 }
 function drawManagementSlide_(slide,piece,w,h) {
   const ink='#29293d',accent='#871464',muted='#665b66',pale='#e6d6e1';
@@ -159,41 +171,30 @@ function drawManagementSlide_(slide,piece,w,h) {
   }
   shape(0,0,720,7,accent);
   txt('SUBSECRETARÍA DE EDUCACIÓN SECUNDARIA · SANTA FE',30,12,660,24,10,true,accent);
-  txt(piece.project,30,35,660,45,19,true);
-  txt(piece.title,30,79,660,29,17,true,accent);
-  txt(slideText_(piece.status,80),30,106,660,24,10,false,muted);
-  if(piece.blocks){
-    let y=135;
-    for(const block of piece.blocks){
-      txt(block.label,30,y,130,21,12,true,accent);
-      txt(block.value,155,y,525,73,13,false);
-      y+=76;
-    }
-  }else{
-    const metrics=piece.metrics||[];
-    if(piece.description)txt(piece.description,30,133,660,88,13,false);
-    let y=piece.description?223:142;
-    const rowH=Math.min(75,(370-y)/Math.max(metrics.length,1));
-    for(const metric of metrics){
-      const unit=metric.unit==='Cantidad'?'':metric.unit;
-      const format=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:6})+(unit?' '+unit:'');
-      txt(slideText_(metric.label,95),30,y,230,rowH-4,11,true);
-      if(!piece.future&&Number.isFinite(metric.y2025)&&Number.isFinite(metric.y2026)&&metric.y2025>=0&&metric.y2026>=0){
-        const max=metric.unit==='Porcentaje'?100:Math.max(metric.y2025,metric.y2026,1);
-        for(const [j,year,value,color] of [[0,'2025',metric.y2025,pale],[1,'2026',metric.y2026,accent]]){
-          const yy=y+j*rowH/2;
-          txt(year,260,yy,45,rowH/2,10,true);
-          const bw=185*value/max;
-          if(bw>0)shape(310,yy+5,bw,Math.min(10,rowH/2-3),color);
-          txt(format(value),505,yy,175,rowH/2,10,true);
+  txt(piece.project,30,35,660,49,piece.project.length<67?25:19,true);
+  txt(slideText_(piece.status,100),30,86,660,22,11,false,muted);
+  let y=117;
+  for(const row of piece.blocks){
+    shape(30,y,660,row.height-5,'#FBF6F9');
+    txt(row.label,39,y+1,642,21,12,true,accent);
+    if(row.metric){
+      const m=row.metric;
+      const format=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:8})+
+        ({Cantidad:'', Porcentaje:' %', Pesos:' pesos', Horas:' h'}[m.unit] ?? (m.unit?' '+m.unit:''));
+      const known=row.future?[['Estimación '+(m.estimatedPeriod||''),m.estimated]]:
+        [[2025,m.y2025],[2026,m.y2026]].filter(([,n])=>Number.isFinite(n));
+      const max=Math.max(1,...known.map(([,n])=>n));
+      known.forEach(([period,n],i)=>{
+        const x=39+320*i, label=slideText_(period+'   '+format(n),105);
+        txt(label,x,y+20,318,20,12,true);
+        if(known.length===2&&known.every(([,v])=>v>=0)&&n>0){
+          shape(x+4,y+44,Math.min(280,280*n/max),4,i?accent:'#A67C99');
         }
-      }else{
-        const v=piece.future?metric.estimated:metric.y2026??metric.y2025;
-        const period=piece.future?'Estimado '+(metric.estimatedPeriod||''):metric.y2026!=null?'2026':'2025';
-        txt(format(v)+' · '+slideText_(period,50),260,y,420,rowH-4,14,true,accent);
-      }
-      y+=rowH;
+      });
+    }else{
+      txt(row.value,39,y+19,636,row.height-23,13);
     }
+    y+=row.height;
   }
   shape(30,380,660,1,pale);
   txt('Informe Anual de Gestión 2026 · Fuente: información declarada por el referente',30,383,660,20,9,false,muted);
