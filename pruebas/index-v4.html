@@ -196,9 +196,10 @@ function ensure(h){if(y-h<50)page()}const canvas=document.createElement('canvas'
   for(let i=0;i<lines.length;i++)text(M+37,y-4-i*15,lines[i],12,true,palette.ink);
   y-=h+9;
 }
-function block(label,value){
+function block(label,value,preserveLabel=false){
   if(value===null||value===undefined||value==='')return;
-  const labelLines=wrap(label,10,true);
+  const printedLabel=preserveLabel?label:label.replace(/\s*\((?:si corresponde|opcional)\)\s*$/i,'').trim();
+  const labelLines=wrap(printedLabel,10,true);
   ensure(24+labelLines.length*13);
   for(const line of labelLines){
     text(M,y,line,10,true);
@@ -281,7 +282,7 @@ section('02 · Descripción y objetivos',[['Descripción general',d.description]
 section('03 · Alcance poblacional e institucional',[['Descripción del alcance',d.reachDescription],['Observaciones y fuentes',d.reachNote],['Observaciones y fuentes del alcance estimado (no efectivo)',d.estimate]],d.metrics.filter(r=>['alcance','alcance_estimado'].includes(r.kind)));
 section('04 · Acciones desarrolladas e indicadores de implementación',[['Principal/es acción/es desarrollada/s',d.actions],['Articulaciones',d.partners],['Principales recursos utilizados o previstos',d.usedResources],['Acciones previstas',d.plannedActions]],d.metrics.filter(r=>['implementacion','especifico'].includes(r.kind)));
 section('05 · Resultados, evaluación y proyección',[['Logros',d.results],['Cumplimiento de las metas previstas',d.goals],['Avances en el diseño',d.design],['Estrategias e instrumentos de seguimiento y evaluación',d.evaluation],['Dificultades',d.difficulties],['Proyección 2027',d.projection]],d.metrics.filter(r=>r.kind==='resultado'));
-section('06 · Materiales y evidencias',[...(d.resources||[]).map(r=>[r.description||'Recurso externo',r.url]),...d.attachments.map(f=>[driveEnabled?'Archivo de evidencia':'Archivo de evidencia para enviar por separado',f.name])]);
+section('06 · Materiales y evidencias',[...(d.resources||[]).map(r=>[r.description||'Recurso externo',r.url,true]),...d.attachments.map(f=>[driveEnabled?'Archivo de evidencia':'Archivo de evidencia para enviar por separado',f.name])]);
 section('07 · Observaciones adicionales',[['Observaciones',d.observations]]);
 close();let objs=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
 for(const logo of reportBrandLogos){
